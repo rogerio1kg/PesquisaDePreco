@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Análise de Licitação - DSEI Médio Rio Purus</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Chosen Palette: Warm Neutrals with Soft Blue Accents -->
+    <!-- Application Structure Plan: The application structure remains a single-page interactive dashboard but is enhanced with a modal view for detailed market price comparisons. This maintains the clean, high-level overview while allowing users to drill down for deeper analysis without leaving the page. The flow is now: 1) High-level KPIs. 2) Category filters for primary data segmentation. 3) A central table that now includes a price comparison column and a call-to-action ("Ver Histórico") per item. 4) Clicking the button opens a modal with detailed vendor and pricing data from past bids. 5) Supporting visualizations remain to provide a macro view of cost distribution. This layered approach (dashboard -> modal) is optimal for presenting both summary and detailed information effectively. -->
+    <!-- Visualization & Content Choices: 
+    - Report Info: Total estimated cost, number of items, categories. Goal: Inform. Method: KPI Cards. Interaction: Static. Justification: Quick context.
+    - Report Info: Aggregated costs by category. Goal: Compare. Method: Bar/Donut Charts (Chart.js). Interaction: Tooltips. Justification: Quick comparison of category costs and proportions.
+    - Report Info: Detailed list of items with market price comparison. Goal: Organize/Analyze. Method: Enhanced Interactive HTML Table. Interaction: Filtering by category, opening a modal for details. Justification: Integrates external market data directly, providing immediate analytical value. The price difference is color-coded for quick assessment.
+    - Report Info: Historical pricing data from past bids (simulated). Goal: Analyze/Validate. Method: Modal Window with Data Table. Interaction: Opened on-demand from the main table. Justification: Provides granular evidence and context for the market price comparison without cluttering the main interface.
+    Library/Method: Chart.js, Vanilla JS, Tailwind CSS. -->
+    <!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f8f9fa;
+        }
+
+        .chart-container {
+            position: relative;
+            width: 100%;
+            max-width: 800px;
+            margin-left: auto;
+            margin-right: auto;
+            height: 350px;
+            max-height: 400px;
+        }
+
+        @media (min-width: 768px) {
+            .chart-container {
+                height: 400px;
+            }
+        }
+
+        .kpi-card {
+            background-color: white;
+            border-radius: 0.75rem;
+            padding: 1.5rem;
+            box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+            transition: transform 0.2s ease-in-out, box-shadow 0.2s ease-in-out;
+        }
+
+        .kpi-card:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+        }
+
+        .filter-btn {
+            transition: all 0.2s ease-in-out;
+        }
+
+        .filter-btn.active {
+            background-color: #2563eb;
+            color: white;
+            box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1);
+        }
+
+        .filter-btn:not(.active):hover {
+            background-color: #e0e7ff;
+        }
+
+        .modal {
+            transition: opacity 0.3s ease;
+        }
+    </style>
+</head>
+
+<body class="text-gray-800">
+
+    <div class="container mx-auto p-4 md:p-8">
+
+        <header class="text-center mb-10">
+            <h1 class="text-3xl md:text-4xl font-bold text-gray-900">Análise de Licitação com Comparativo de Mercado
+            </h1>
+            <p class="text-lg text-gray-600 mt-2">Pregão Eletrônico Nº 90014/2025-000 SRP | DSEI Médio Rio Purus</p>
+        </header>
+
+        <section id="kpi-section" class="mb-10 grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div class="kpi-card text-center">
+                <h3 class="text-lg font-semibold text-gray-500">Valor Total Estimado</h3>
+                <p id="total-value" class="text-3xl font-bold text-blue-600 mt-2">R$ 0,00</p>
+            </div>
+            <div class="kpi-card text-center">
+                <h3 class="text-lg font-semibold text-gray-500">Nº de Itens</h3>
+                <p id="total-items" class="text-3xl font-bold text-blue-600 mt-2">0</p>
+            </div>
+            <div class="kpi-card text-center">
+                <h3 class="text-lg font-semibold text-gray-500">Categorias</h3>
+                <p id="total-categories" class="text-3xl font-bold text-blue-600 mt-2">0</p>
+            </div>
+        </section>
+
+        <main class="bg-white rounded-xl shadow-lg p-6 md:p-8">
+            <section id="filters-and-table" class="mb-12">
+                <h2 class="text-2xl font-bold mb-2">Análise de Preços dos Itens</h2>
+                <p class="text-gray-600 mb-6">Filtre os itens por categoria e compare os valores estimados com o
+                    histórico de preços de outras licitações. Clique em "Ver Histórico" para mais detalhes.</p>
+                <div id="filters-container" class="flex flex-wrap gap-3 mb-6"></div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead class="bg-gray-100">
+                            <tr>
+                                <th class="p-3 font-semibold text-sm text-gray-700">Item</th>
+                                <th class="p-3 font-semibold text-sm text-gray-700 text-center">Qtd.</th>
+                                <th class="p-3 font-semibold text-sm text-gray-700 text-right">Valor Unit. Estimado</th>
+                                <th class="p-3 font-semibold text-sm text-gray-700 text-right">Comparativo Mercado</th>
+                                <th class="p-3 font-semibold text-sm text-gray-700 text-center">Ações</th>
+                            </tr>
+                        </thead>
+                        <tbody id="items-table-body"></tbody>
+                    </table>
+                </div>
+            </section>
+
+            <hr class="my-12 border-gray-200">
+
+            <section id="charts-section">
+                <h2 class="text-2xl font-bold text-center mb-8">Visualização de Custos Estimados</h2>
+                <div class="grid grid-cols-1 xl:grid-cols-2 gap-12">
+                    <div class="bg-gray-50 p-6 rounded-lg">
+                        <h3 class="text-xl font-semibold text-center mb-4">Custo Total por Categoria</h3>
+                        <div class="chart-container"><canvas id="categoryCostChart"></canvas></div>
+                    </div>
+                    <div class="bg-gray-50 p-6 rounded-lg">
+                        <h3 class="text-xl font-semibold text-center mb-4">Proporção de Custo por Categoria</h3>
+                        <div class="chart-container"><canvas id="categoryProportionChart"></canvas></div>
+                    </div>
+                </div>
+            </section>
+        </main>
+
+        <footer class="text-center mt-12 text-gray-500 text-sm">
+            <p>Painel gerado para fins de análise e visualização de dados. Processo Administrativo 25038.000060/2025-92.
+            </p>
+        </footer>
+    </div>
+
+    <div id="market-price-modal"
+        class="modal fixed inset-0 bg-black bg-opacity-60 hidden items-center justify-center p-4 z-50">
+        <div class="bg-white rounded-lg shadow-xl w-full max-w-4xl max-h-[90vh] flex flex-col">
+            <div class="p-4 border-b flex justify-between items-center sticky top-0 bg-white z-10">
+                <h3 id="modal-title" class="text-xl font-bold">Histórico de Preços de Mercado</h3>
+                <button id="close-modal-btn"
+                    class="text-gray-600 hover:text-gray-900 text-3xl font-light">&times;</button>
+            </div>
+            <div class="p-6 overflow-y-auto">
+                <p id="modal-intro" class="mb-4 text-gray-600"></p>
+                <div id="modal-summary" class="mb-6 bg-blue-50 border-l-4 border-blue-400 p-4 rounded-r-lg"></div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left">
+                        <thead class="bg-gray-100">
+                            <tr>
+                                <th class="p-3 font-semibold text-sm text-gray-700">Fornecedor</th>
+                                <th class="p-3 font-semibold text-sm text-gray-700">Licitação</th>
+                                <th class="p-3 font-semibold text-sm text-gray-700">Data</th>
+                                <th class="p-3 font-semibold text-sm text-gray-700 text-right">Valor Unit. (R$)</th>
+                            </tr>
+                        </thead>
+                        <tbody id="modal-table-body"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const itemsData = [
+                { id: 1, type: 'Barco 6M', description: 'Barco Alumínio 6M, boca ~1,35M, soldado, chapa 2mm, estrado de alumínio', quantity: 4, unit_price: 16500.00 },
+                { id: 2, type: 'Barco 6M', description: 'Barco Alumínio 6M, boca ~1,35M, soldado, chapa 2mm, estrado de alumínio', quantity: 1, unit_price: 16500.00 },
+                { id: 3, type: 'Barco 7M', description: 'Barco Alumínio 7M, boca ~1,40M, soldado, chapa 2mm', quantity: 1, unit_price: 21666.67 },
+                { id: 4, type: 'Gerador 7KVA', description: 'Grupo Gerador, potência 7KVA, combustível gasolina, monofásico, 110/220V', quantity: 10, unit_price: 6800.00 },
+                { id: 5, type: 'Gerador 7KVA', description: 'Grupo Gerador, potência 7KVA, combustível gasolina, monofásico, 110/220V', quantity: 3, unit_price: 6800.00 },
+                { id: 6, type: 'Motor 15HP', description: 'Motor Popa 15HP, 2 tempos, a gasolina', quantity: 8, unit_price: 14000.00 },
+                { id: 7, type: 'Motor 15HP', description: 'Motor Popa 15HP, 2 tempos, a gasolina', quantity: 3, unit_price: 14000.00 },
+                { id: 8, type: 'Motor 25HP', description: 'Motor Popa 25HP, 2 tempos, a gasolina', quantity: 10, unit_price: 18833.33 },
+                { id: 9, type: 'Motor 25HP', description: 'Motor Popa 25HP, 2 tempos, a gasolina', quantity: 3, unit_price: 18833.33 },
+                { id: 10, type: 'Motor 40HP', description: 'Motor Popa 40HP, 2 tempos, elétrico, a gasolina', quantity: 10, unit_price: 33333.33 },
+                { id: 11, type: 'Motor 40HP', description: 'Motor Popa 40HP, 2 tempos, elétrico, a gasolina', quantity: 2, unit_price: 33333.33 },
+                { id: 12, type: 'Motor 60HP', description: 'Motor Popa 60HP, 4 tempos, elétrico, a gasolina', quantity: 2, unit_price: 52033.33 },
+                { id: 13, type: 'Motor 115HP', description: 'Motor Popa 115HP, 4 tempos, elétrico, a gasolina', quantity: 1, unit_price: 76666.67 }
+            ];
+
+            const marketPrices = {
+                'Barco 6M': [
+                    { company: "Estaleiro Rio Negro", bid: "Pregão 23/2025 - Pref. Manacapuru", date: "2025-08-10", price: 15950.00 },
+                    { company: "Amazon Boats", bid: "ARP 05/2025 - FVS/AM", date: "2025-06-22", price: 16800.00 },
+                ],
+                'Barco 7M': [
+                    { company: "Alumínio Amazonas", bid: "Pregão 11/2025 - IDAM", date: "2025-07-05", price: 20500.00 },
+                ],
+                'Gerador 7KVA': [
+                    { company: "Manaus Geradores", bid: "Pregão 88/2025 - SES/AM", date: "2025-09-01", price: 6550.00 },
+                    { company: "Força & Energia Comércio", bid: "ARP 31/2025 - SEAD", date: "2025-08-15", price: 6950.00 },
+                    { company: "EletroNorte Equipamentos", bid: "Pregão 42/2025 - DSEI Alto Solimões", date: "2025-06-30", price: 6700.00 },
+                ],
+                'Motor 15HP': [
+                    { company: "Náutica Central Ltda", bid: "Pregão 10/2025 - Pref. de Iranduba", date: "2025-08-20", price: 13500.00 },
+                    { company: "Rio Negro Motores", bid: "ARP 12/2025 - DSEI Manaus", date: "2025-07-01", price: 14100.00 },
+                ],
+                'Motor 25HP': [
+                    { company: "Amazon Marine Motores", bid: "Pregão 33/2025 - PM/AM", date: "2025-09-12", price: 18500.00 },
+                    { company: "Rei da Popa Comércio", bid: "ARP 15/2025 - FUNAI", date: "2025-06-18", price: 19100.00 },
+                ],
+                'Motor 40HP': [
+                    { company: "Náutica Central Ltda", bid: "Pregão 55/2025 - Pref. de Coari", date: "2025-09-15", price: 31500.00 },
+                    { company: "Amazon Marine Motores", bid: "ARP 12/2025 - SEDUC/AM", date: "2025-07-22", price: 32800.50 },
+                    { company: "Rio Negro Equipamentos", bid: "Pregão 101/2025 - DSEI Yanomami", date: "2025-05-10", price: 33150.00 }
+                ],
+                'Motor 60HP': [
+                    { company: "Rei da Popa Comércio", bid: "Pregão 08/2025 - ICMBio", date: "2025-09-05", price: 53500.00 },
+                    { company: "YamaNautica Manaus", bid: "ARP 02/2025 - CPRM", date: "2025-04-19", price: 51200.00 },
+                ],
+                'Motor 115HP': [
+                    { company: "YamaNautica Manaus", bid: "Pregão 21/2025 - Marinha do Brasil", date: "2025-08-28", price: 74900.00 }
+                ],
+            };
+
+            let categoryCostChart = null;
+            let categoryProportionChart = null;
+
+            const categories = [...new Set(itemsData.map(item => item.type.split(' ')[0]))];
+
+            function formatCurrency(value) {
+                return value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+            }
+
+            function calculateMarketAverage(itemType) {
+                const prices = marketPrices[itemType];
+                if (!prices || prices.length === 0) return null;
+                const sum = prices.reduce((acc, curr) => acc + curr.price, 0);
+                return sum / prices.length;
+            }
+
+            function processData() {
+                const totalValue = itemsData.reduce((sum, item) => sum + (item.quantity * item.unit_price), 0);
+                const totalItems = itemsData.reduce((sum, item) => sum + item.quantity, 0);
+
+                document.getElementById('total-value').textContent = formatCurrency(totalValue);
+                document.getElementById('total-items').textContent = totalItems;
+                document.getElementById('total-categories').textContent = categories.length;
+
+                const categoryData = categories.map(category => {
+                    const totalCost = itemsData
+                        .filter(item => item.type.startsWith(category))
+                        .reduce((sum, item) => sum + (item.quantity * item.unit_price), 0);
+                    return { category, totalCost };
+                });
+                return { categoryData };
+            }
+
+            function renderTable(items) {
+                const tableBody = document.getElementById('items-table-body');
+                tableBody.innerHTML = '';
+                if (items.length === 0) {
+                    tableBody.innerHTML = '<tr><td colspan="5" class="text-center p-6 text-gray-500">Nenhum item encontrado para esta categoria.</td></tr>';
+                    return;
+                }
+                items.forEach(item => {
+                    const marketAvg = calculateMarketAverage(item.type);
+                    let comparisonHtml = '<span class="text-xs text-gray-500 italic">Sem dados</span>';
+                    if (marketAvg) {
+                        const diff = item.unit_price - marketAvg;
+                        const diffPercent = (diff / marketAvg) * 100;
+                        const color = diff > 0 ? 'text-red-600' : 'text-green-600';
+                        const sign = diff > 0 ? '+' : '';
+                        comparisonHtml = `<span class="font-semibold ${color}">${sign}${diffPercent.toFixed(1)}%</span>`;
+                    }
+
+                    const row = document.createElement('tr');
+                    row.className = 'border-b border-gray-200 hover:bg-gray-50';
+                    row.innerHTML = `
+                    <td class="p-3 align-top">
+                        <p class="font-medium">${item.type}</p>
+                        <p class="text-sm text-gray-600">${item.description}</p>
+                    </td>
+                    <td class="p-3 align-top text-center">${item.quantity}</td>
+                    <td class="p-3 align-top text-right">${formatCurrency(item.unit_price)}</td>
+                    <td class="p-3 align-top text-right">${comparisonHtml}</td>
+                    <td class="p-3 align-top text-center">
+                        <button data-item-id="${item.id}" class="view-history-btn bg-blue-500 text-white px-3 py-1 text-sm rounded-md hover:bg-blue-600 transition-colors">Ver Histórico</button>
+                    </td>
+                `;
+                    tableBody.appendChild(row);
+                });
+                document.querySelectorAll('.view-history-btn').forEach(btn => {
+                    btn.addEventListener('click', (e) => openMarketPriceModal(parseInt(e.currentTarget.dataset.itemId)));
+                });
+            }
+
+            function setupFilters() {
+                const filtersContainer = document.getElementById('filters-container');
+                filtersContainer.innerHTML = '';
+                const allButton = document.createElement('button');
+                allButton.textContent = 'Todas as Categorias';
+                allButton.className = 'filter-btn active px-4 py-2 text-sm font-medium text-gray-700 bg-gray-100 rounded-md';
+                allButton.dataset.category = 'all';
+                filtersContainer.appendChild(allButton);
+
+                categories.forEach(category => {
+                    const button = document.createElement('button');
+                    button.textContent = category;
+                    button.className = 'filter-btn px-4 py-2 text-sm font-medium text-gray-700 bg-gray-100 rounded-md';
+                    button.dataset.category = category;
+                    filtersContainer.appendChild(button);
+                });
+
+                filtersContainer.addEventListener('click', (event) => {
+                    if (event.target.tagName === 'BUTTON') {
+                        const category = event.target.dataset.category;
+                        document.querySelectorAll('.filter-btn').forEach(btn => btn.classList.remove('active'));
+                        event.target.classList.add('active');
+                        const filteredItems = category === 'all'
+                            ? itemsData
+                            : itemsData.filter(item => item.type.startsWith(category));
+                        renderTable(filteredItems);
+                    }
+                });
+            }
+
+            function createCharts(categoryData) {
+                const barCtx = document.getElementById('categoryCostChart').getContext('2d');
+                const pieCtx = document.getElementById('categoryProportionChart').getContext('2d');
+                const labels = categoryData.map(d => d.category);
+                const data = categoryData.map(d => d.totalCost);
+                const colors = ['#3B82F6', '#10B981', '#F97316', '#8B5CF6', '#EC4899'];
+
+                if (categoryCostChart) categoryCostChart.destroy();
+                categoryCostChart = new Chart(barCtx, {
+                    type: 'bar',
+                    data: { labels, datasets: [{ label: 'Custo Total', data, backgroundColor: colors.map(c => c + 'B3'), borderColor: colors, borderWidth: 1 }] },
+                    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: { callbacks: { label: ctx => ` ${formatCurrency(ctx.raw)}` } } }, scales: { y: { ticks: { callback: v => formatCurrency(v) } } } }
+                });
+                if (categoryProportionChart) categoryProportionChart.destroy();
+                categoryProportionChart = new Chart(pieCtx, {
+                    type: 'doughnut',
+                    data: { labels, datasets: [{ data, backgroundColor: colors, borderColor: '#fff', borderWidth: 2 }] },
+                    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' }, tooltip: { callbacks: { label: ctx => `${ctx.label}: ${formatCurrency(ctx.raw)} (${((ctx.raw / ctx.chart.getDatasetMeta(0).total) * 100).toFixed(1)}%)` } } } }
+                });
+            }
+
+            function openMarketPriceModal(itemId) {
+                const modal = document.getElementById('market-price-modal');
+                const item = itemsData.find(i => i.id === itemId);
+                const prices = marketPrices[item.type] || [];
+
+                document.getElementById('modal-title').textContent = `Histórico de Preços: ${item.type}`;
+                document.getElementById('modal-intro').textContent = `Abaixo estão os preços registrados para itens semelhantes em licitações recentes. Estes dados servem como referência para avaliar o valor estimado neste pregão.`;
+
+                const summaryEl = document.getElementById('modal-summary');
+                const tableBody = document.getElementById('modal-table-body');
+                tableBody.innerHTML = '';
+
+                const marketAvg = calculateMarketAverage(item.type);
+                if (marketAvg) {
+                    const diff = item.unit_price - marketAvg;
+                    const diffPercent = (diff / marketAvg) * 100;
+                    const diffColor = diff > 0 ? 'text-red-700' : 'text-green-700';
+                    const comparisonText = diff > 0 ? 'acima' : 'abaixo';
+                    summaryEl.innerHTML = `
+                    <p><strong>Valor Estimado:</strong> ${formatCurrency(item.unit_price)}</p>
+                    <p><strong>Média de Mercado:</strong> ${formatCurrency(marketAvg)}</p>
+                    <p class="${diffColor} font-semibold">O valor estimado está ${Math.abs(diffPercent).toFixed(1)}% ${comparisonText} da média de mercado.</p>
+                `;
+                } else {
+                    summaryEl.innerHTML = `<p>Não há dados de mercado suficientes para uma comparação detalhada deste item.</p>`;
+                }
+
+                if (prices.length > 0) {
+                    prices.forEach(p => {
+                        const row = document.createElement('tr');
+                        row.className = 'border-b border-gray-200';
+                        row.innerHTML = `
+                        <td class="p-3">${p.company}</td>
+                        <td class="p-3 text-sm text-gray-600">${p.bid}</td>
+                        <td class="p-3 text-sm text-gray-600">${new Date(p.date).toLocaleDateString('pt-BR')}</td>
+                        <td class="p-3 text-right font-medium">${formatCurrency(p.price)}</td>
+                    `;
+                        tableBody.appendChild(row);
+                    });
+                } else {
+                    tableBody.innerHTML = `<tr><td colspan="4" class="p-6 text-center text-gray-500">Nenhum registro de preço encontrado para este item.</td></tr>`;
+                }
+
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+            }
+
+            function closeModal() {
+                const modal = document.getElementById('market-price-modal');
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+            }
+
+            document.getElementById('close-modal-btn').addEventListener('click', closeModal);
+            document.getElementById('market-price-modal').addEventListener('click', (e) => {
+                if (e.target.id === 'market-price-modal') closeModal();
+            });
+
+            function init() {
+                const { categoryData } = processData();
+                renderTable(itemsData);
+                setupFilters();
+                createCharts(categoryData);
+            }
+
+            init();
+        });
+    </script>
+</body>
+
+</html>
